@@ -84,11 +84,12 @@ body{
   overflow-anchor:none;
 }
 .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:16px;}
-.poll-columns{display:flex;flex-direction:column;gap:16px;}
+.top-grid{display:flex;flex-direction:column;gap:16px;}
 @media (min-width:900px){
-  .wrap{max-width:980px;}
-  .poll-columns{flex-direction:row;align-items:flex-start;}
-  .poll-columns > section{flex:1;min-width:0;}
+  .wrap{max-width:1040px;}
+  .top-grid{flex-direction:row;align-items:stretch;}
+  .top-grid > .top-notice{flex:2 1 0;min-width:0;}
+  .top-grid > .top-date,.top-grid > .top-place{flex:1 1 0;min-width:0;display:flex;flex-direction:column;}
 }
 .readonly-banner{
   background:var(--surface-2);
@@ -111,6 +112,7 @@ body{
   box-shadow:var(--shadow);
   padding:28px 24px;
 }
+.card-compact{padding:22px 18px;}
 .eyebrow{
   font-size:12px;
   font-weight:700;
@@ -271,6 +273,18 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
   border-radius:14px;
   background:var(--surface-2);
 }
+.roster-row-merged{
+  flex-direction:column;
+  align-items:stretch;
+  gap:8px;
+  padding:12px 14px;
+}
+.roster-row-top{display:flex;align-items:center;gap:10px;}
+.roster-chip-block{display:flex;align-items:flex-start;gap:8px;}
+.roster-chip-label{
+  font-size:11px;font-weight:700;color:var(--ink-faint);
+  flex:none;width:30px;padding-top:6px;
+}
 .name{
   flex:1;
   min-width:0;
@@ -346,8 +360,9 @@ button:disabled,input:disabled,select:disabled{opacity:.5;cursor:not-allowed;}
   overflow:hidden;
 }
 .poll-row.poll-lead{border-color:var(--accent);}
-.poll-row-head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 14px;}
-.poll-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;overflow:hidden;}
+.poll-row-head{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:10px 10px 10px 14px;}
+.poll-date-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+.poll-main{flex:1 1 150px;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;overflow:hidden;}
 button.poll-main{border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;}
 .poll-chevron{margin-left:auto;flex:none;color:var(--ink-faint);transition:transform .15s ease;font-size:14px;}
 .poll-chevron-open{transform:rotate(90deg);}
@@ -386,7 +401,7 @@ button.poll-main{border:none;background:transparent;color:inherit;font:inherit;t
   max-width:58%;
 }
 .pref-hint{font-size:13px;color:var(--ink-faint);text-align:center;padding:4px 0 0;margin:0;}
-.chip-group{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:62%;}
+.chip-group{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-start;flex:1;min-width:0;}
 .chip-btn{
   font:inherit;font-size:12px;font-weight:700;
   padding:6px 10px;border-radius:999px;
@@ -920,7 +935,7 @@ function buildDateOptionsHtml(){
           '<li class="poll-row' + (isLead?' poll-lead':'') + '">' +
             '<div class="poll-row-head">' +
               '<button type="button" class="poll-main" data-action="toggle-date-list" data-id="' + o.id + '" aria-expanded="' + (isOpen?'true':'false') + '">' +
-                (isLead?'<span class="poll-crown">1위</span>':'') + '<span>' + esc(formatDateDisplay(o.date)) + '</span>' +
+                (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-date-text">' + esc(formatDateDisplay(o.date)) + '</span>' +
                 '<span class="poll-chevron' + (isOpen?' poll-chevron-open':'') + '" aria-hidden="true">›</span>' +
               '</button>' +
               '<span class="poll-badge">' + count + '표</span>' +
@@ -1093,16 +1108,6 @@ function render(){
 
   var dateCalendarHtml = isAdmin ? buildCalendarGrid(CAL_VIEW.y, CAL_VIEW.m, candidateISOs) : '';
 
-  var datePersonHtml = (STATE.attendees.length
-    ? '<ul class="roster">' + STATE.attendees.map(function(a){
-        return '<li class="roster-row"><span class="name">' + esc(a.name) + '</span>' +
-          (STATE.dateOptions.length ? dateChips(a) : '') +
-          (isAdmin ? '<button type="button" class="remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
-        '</li>';
-      }).join('') + '</ul>'
-    : '<p class="empty">아직 등록된 인원이 없어요. 아래에서 이름을 추가해 보세요.</p>') +
-    (!STATE.dateOptions.length ? '<p class="pref-hint">후보 날짜를 추가하면 여기서 투표할 수 있어요.</p>' : '');
-
   // ---- 장소 투표 카드 ----
   var placeOptionsHtml = buildPlaceOptionsHtml();
 
@@ -1113,56 +1118,71 @@ function render(){
       '</form>'
     : '';
 
-  var placePersonHtml = STATE.placeOptions.length
-    ? (STATE.attendees.length
-        ? '<ul class="roster">' + STATE.attendees.map(function(a){
-            return '<li class="roster-row"><span class="name">' + esc(a.name) + '</span>' + placeChips(a) + '</li>';
-          }).join('') + '</ul>'
-        : '<p class="empty">날짜 투표에서 이름을 먼저 추가해주세요.</p>')
-    : '<p class="pref-hint">후보 장소를 추가하면 여기서 투표할 수 있어요.</p>';
+  // ---- 참석자 명단 (날짜·장소 선호를 한 사람당 한 줄로 합쳐서 보여줘요) ----
+  var mergedRosterHtml = STATE.attendees.length
+    ? '<ul class="roster">' + STATE.attendees.map(function(a){
+        var dateBlock = STATE.dateOptions.length
+          ? '<div class="roster-chip-block"><span class="roster-chip-label">날짜</span>' + dateChips(a) + '</div>'
+          : '';
+        var placeBlock = STATE.placeOptions.length
+          ? '<div class="roster-chip-block"><span class="roster-chip-label">장소</span>' + placeChips(a) + '</div>'
+          : '';
+        return '<li class="roster-row roster-row-merged">' +
+          '<div class="roster-row-top"><span class="name">' + esc(a.name) + '</span>' +
+            (isAdmin ? '<button type="button" class="remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
+          '</div>' +
+          dateBlock +
+          placeBlock +
+        '</li>';
+      }).join('') + '</ul>'
+    : '<p class="empty">아직 등록된 인원이 없어요. 아래에서 이름을 추가해 보세요.</p>';
 
   document.getElementById('app').innerHTML =
     banner +
-    '<header class="card head">' +
-      '<p class="eyebrow">사내 동호회 공지</p>' +
-      titleBlock() +
-      '<div class="meta">' +
-        summaryRow(iconCal(), '날짜', dateSummaryText, 'date-summary-value') +
-        summaryRow(iconPin(), '장소', placeSummaryText, 'place-summary-value') +
-      '</div>' +
-      '<div class="log-board">' +
-        '<div class="log-board-head"><h3>한 줄 게시판</h3></div>' +
-        logsHtml +
-        logToggleHtml +
-        logFormHtml +
-      '</div>' +
-      adminRow() +
-    '</header>' +
-    '<div class="poll-columns">' +
-      '<section class="card">' +
+    '<div class="top-grid">' +
+      '<header class="card head top-notice">' +
+        '<p class="eyebrow">사내 동호회 공지</p>' +
+        titleBlock() +
+        '<div class="meta">' +
+          summaryRow(iconCal(), '날짜', dateSummaryText, 'date-summary-value') +
+          summaryRow(iconPin(), '장소', placeSummaryText, 'place-summary-value') +
+        '</div>' +
+        '<div class="log-board">' +
+          '<div class="log-board-head"><h3>한 줄 게시판</h3></div>' +
+          logsHtml +
+          logToggleHtml +
+          logFormHtml +
+        '</div>' +
+        adminRow() +
+      '</header>' +
+      '<section class="card card-compact top-date">' +
         '<div class="section-head">' +
-          '<h2>날짜 투표 <span class="quarter-tag">' + todayParts().y + '년 ' + quarterOf(todayParts().m) + '분기</span></h2>' +
+          '<h2>날짜 후보 <span class="quarter-tag">' + todayParts().y + '년 ' + quarterOf(todayParts().m) + '분기</span></h2>' +
           '<div class="section-actions">' +
             '<span class="stat stat-saving' + (SAVING ? '' : ' stat-saving-slot') + '">저장 중…</span>' +
-            (isAdmin ? '<button type="button" class="reset-btn" data-action="reset-date">투표 초기화</button>' : '') +
+            (isAdmin ? '<button type="button" class="reset-btn" data-action="reset-date">초기화</button>' : '') +
           '</div>' +
         '</div>' +
         '<div id="date-novote-wrap">' + dateNovoteCallout + '</div>' +
         '<div id="date-poll-list-wrap">' + dateOptionsHtml + '</div>' +
         dateCalendarHtml +
-        datePersonHtml +
-        attendeeAddFormHtml +
       '</section>' +
-      '<section class="card">' +
+      '<section class="card card-compact top-place">' +
         '<div class="section-head">' +
-          '<h2>장소 투표</h2>' +
-          (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-place">투표 초기화</button></div>' : '') +
+          '<h2>장소 후보</h2>' +
+          (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-place">초기화</button></div>' : '') +
         '</div>' +
         '<div id="place-poll-list-wrap">' + placeOptionsHtml + '</div>' +
         addPlaceHtml +
-        placePersonHtml +
       '</section>' +
     '</div>' +
+    '<section class="card roster-card">' +
+      '<div class="section-head">' +
+        '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
+      '</div>' +
+      mergedRosterHtml +
+      attendeeAddFormHtml +
+    '</section>' +
     updatedHtml;
 
   if(EDITING === 'title'){
