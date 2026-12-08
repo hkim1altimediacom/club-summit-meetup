@@ -998,8 +998,9 @@ function handleClick(e){
   var resetDateBtn = e.target.closest('[data-action="reset-date"]');
   if(resetDateBtn){
     if(!isAdminNow()) return;
-    if(!window.confirm('모든 인원의 날짜 투표를 초기화할까요? (후보 목록은 유지돼요)')) return;
+    if(!window.confirm('날짜 후보 목록과 모든 인원의 날짜 투표를 전부 초기화할까요? (날짜 후보가 모두 삭제돼요)')) return;
     persist(function(data){
+      data.dateOptions = [];
       data.attendees.forEach(function(a){ a.datePicks = []; a.dateDeclined = false; });
     });
     return;
@@ -1007,8 +1008,9 @@ function handleClick(e){
   var resetPlaceBtn = e.target.closest('[data-action="reset-place"]');
   if(resetPlaceBtn){
     if(!isAdminNow()) return;
-    if(!window.confirm('모든 인원의 장소 투표를 초기화할까요? (후보 목록은 유지돼요)')) return;
+    if(!window.confirm('장소 후보 목록과 모든 인원의 장소 투표를 전부 초기화할까요? (장소 후보가 모두 삭제돼요)')) return;
     persist(function(data){
+      data.placeOptions = [];
       data.attendees.forEach(function(a){ a.placePicks = []; });
     });
     return;
