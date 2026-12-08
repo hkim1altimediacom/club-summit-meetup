@@ -1273,6 +1273,7 @@ function render(){
     '<section class="card roster-card">' +
       '<div class="section-head">' +
         '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
+        (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-roster">선택 초기화</button></div>' : '') +
       '</div>' +
       mergedRosterHtml +
       attendeeAddFormHtml +
@@ -1586,6 +1587,15 @@ function handleClick(e){
     if(!window.confirm('모든 인원의 장소 투표를 초기화할까요? (후보 목록은 유지돼요)')) return;
     persist(function(data){
       data.attendees.forEach(function(a){ a.placePicks = []; });
+    });
+    return;
+  }
+  var resetRosterBtn = e.target.closest('[data-action="reset-roster"]');
+  if(resetRosterBtn){
+    if(!isAdminNow()) return;
+    if(!window.confirm('명단에 있는 모든 인원의 선택 내용(불참/날짜/장소)을 초기화할까요? (이름과 후보 목록은 유지돼요)')) return;
+    persist(function(data){
+      data.attendees.forEach(function(a){ a.datePicks = []; a.dateDeclined = false; a.placePicks = []; });
     });
     return;
   }
