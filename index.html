@@ -273,17 +273,39 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
   border-radius:14px;
   background:var(--surface-2);
 }
-.roster-row-merged{
-  flex-direction:column;
-  align-items:stretch;
-  gap:8px;
-  padding:12px 14px;
+/* 참석자 명단: 이름 | 불참 | 날짜 | 장소 를 한 줄짜리 표처럼 보여줘요.
+   각 칸 너비를 고정해서 세로로도 줄이 맞게 정렬됩니다. */
+.roster-row-table{flex-wrap:nowrap;}
+.rt-name{
+  flex:0 0 92px;min-width:0;
+  font-size:15px;font-weight:500;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
-.roster-row-top{display:flex;align-items:center;gap:10px;}
-.roster-chip-block{display:flex;align-items:flex-start;gap:8px;}
-.roster-chip-label{
-  font-size:11px;font-weight:700;color:var(--ink-faint);
-  flex:none;width:30px;padding-top:6px;
+.chip-row{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
+.rt-decline{flex:0 0 58px;}
+.rt-decline .chip-btn{width:100%;}
+.rt-dates{flex:0 0 260px;min-width:0;border-radius:10px;}
+.rt-places{flex:1 1 260px;min-width:160px;border-radius:10px;}
+.rt-dates .chip-group,.rt-places .chip-group{justify-content:flex-start;max-width:none;}
+/* 날짜/장소를 아직 하나도 안 고른 사람은 해당 칸 배경색을 다르게 표시해요
+   (예전엔 "아직 투표를 안 한 사람: ○○" 문구로 따로 알려줬어요). */
+.rt-pending{background:var(--pending-bg);padding:4px 6px;margin:-4px -6px;}
+.rt-remove{flex:0 0 26px;}
+.roster-row-head{
+  background:transparent;border-color:transparent;padding:0 10px;
+}
+.roster-row-head .rt-name,.roster-row-head .rt-decline,.roster-row-head .rt-dates,.roster-row-head .rt-places{
+  font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-faint);
+  text-transform:uppercase;white-space:normal;overflow:visible;
+}
+@media (max-width:760px){
+  .roster-row-table{flex-wrap:wrap;row-gap:8px;}
+  .rt-name{flex:1 1 auto;order:1;}
+  .rt-remove{order:2;}
+  .chip-row{flex:1 1 100%;order:3;}
+  .rt-dates{flex:1 1 auto;}
+  .rt-places{flex:1 1 100%;order:4;min-width:0;}
+  .roster-row-head{display:none;}
 }
 .name{
   flex:1;
@@ -848,23 +870,34 @@ function dateChips(a){
   var canEdit = canEditNow();
   var picks = Array.isArray(a.datePicks) ? a.datePicks : [];
   var declined = !!a.dateDeclined;
-  return '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 날짜 선호" data-row="' + a.id + '">' +
-    STATE.dateOptions.map(function(o){
-      var picked = !declined && picks.indexOf(o.id) !== -1;
-      return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-date-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(formatDateShort(o.date)) + '</button>';
-    }).join('') +
-    '<button type="button" class="chip-btn chip-decline' + (declined?' active':'') + '" data-action="toggle-date-decline" data-id="' + a.id + '" aria-pressed="' + (declined?'true':'false') + '" ' + (canEdit?'':'disabled') + '>불참</button>' +
+  var noVote = !declined && !picks.length;
+  var declineBtn = '<button type="button" class="chip-btn chip-decline' + (declined?' active':'') + '" data-action="toggle-date-decline" data-id="' + a.id + '" aria-pressed="' + (declined?'true':'false') + '" ' + (canEdit?'':'disabled') + '>불참</button>';
+  var optsHtml = STATE.dateOptions.map(function(o){
+    var picked = !declined && picks.indexOf(o.id) !== -1;
+    return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-date-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(formatDateShort(o.date)) + '</button>';
+  }).join('');
+  // 불참/날짜 칩은 한 사람당 한 번에 같이 바뀔 수 있어서(날짜를 고르면 불참이
+  // 풀리고, 불참을 누르면 날짜가 비워져요) 두 영역을 한 래퍼로 묶어서
+  // patchAttendeeDateChips()가 한 번에 같이 다시 그릴 수 있게 해요.
+  return '<div class="chip-row" data-row="' + a.id + '">' +
+    '<div class="rt-decline">' + declineBtn + '</div>' +
+    '<div class="rt-dates' + (noVote?' rt-pending':'') + '">' +
+      '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 날짜 선호">' + optsHtml + '</div>' +
+    '</div>' +
   '</div>';
 }
 
 function placeChips(a){
   var canEdit = canEditNow();
   var picks = Array.isArray(a.placePicks) ? a.placePicks : [];
-  return '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 장소 선호">' +
-    STATE.placeOptions.map(function(o){
-      var picked = picks.indexOf(o.id) !== -1;
-      return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-place-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(o.place) + '</button>';
-    }).join('') +
+  var noVote = !picks.length;
+  return '<div class="rt-places' + (noVote?' rt-pending':'') + '">' +
+    '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 장소 선호">' +
+      STATE.placeOptions.map(function(o){
+        var picked = picks.indexOf(o.id) !== -1;
+        return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-place-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(o.place) + '</button>';
+      }).join('') +
+    '</div>' +
   '</div>';
 }
 
@@ -897,22 +930,16 @@ function buildPlaceSummaryText(){
         ? '아직 투표 없음'
         : esc(placeLead.leaders.map(function(o){ return o.place; }).join(' / ')) + ' · ' + placeLead.count + '표');
 }
-function buildDateNovoteCallout(){
-  var canEdit = canEditNow();
-  var dateNovoteNames = STATE.attendees.filter(function(a){
+// 예전엔 "아직 날짜 투표를 안 한 사람: ○○, ○○" 같은 문구로 알려줬지만,
+// 이제는 참석자 명단에서 각자 날짜/장소 칸 색으로 바로 보여서 문구는 없앴어요.
+// 다만 미투표자 이름을 복사해서 채팅방에 붙여넣는 기능은 쓸모가 있어서
+// 날짜 후보 카드의 "미투표 복사" 버튼으로 남겨뒀어요.
+function buildCopyNovoteBtnHtml(){
+  if(!canEditNow()) return '';
+  var hasNovote = STATE.attendees.some(function(a){
     return !a.dateDeclined && (!Array.isArray(a.datePicks) || !a.datePicks.length);
-  }).map(function(a){return a.name;});
-  var declinedNames = STATE.attendees.filter(function(a){ return a.dateDeclined; }).map(function(a){return a.name;});
-  var parts = '';
-  if(dateNovoteNames.length){
-    parts += '<div class="callout"><span>아직 날짜 투표를 안 한 사람: <b>' + esc(dateNovoteNames.join(', ')) + '</b></span>' +
-        (canEdit ? '<button type="button" class="callout-btn" data-action="copy-novote">복사</button>' : '') +
-      '</div>';
-  }
-  if(declinedNames.length){
-    parts += '<div class="callout callout-decline"><span>불참: <b>' + esc(declinedNames.join(', ')) + '</b></span></div>';
-  }
-  return parts;
+  });
+  return hasNovote ? '<button type="button" class="callout-btn" data-action="copy-novote">미투표 복사</button>' : '';
 }
 function buildDateOptionsHtml(){
   var isAdmin = isAdminNow();
@@ -973,8 +1000,8 @@ function buildPlaceOptionsHtml(){
 function patchDateVoteUI(){
   var wrap = document.getElementById('date-poll-list-wrap');
   if(wrap) wrap.innerHTML = buildDateOptionsHtml();
-  var novoteWrap = document.getElementById('date-novote-wrap');
-  if(novoteWrap) novoteWrap.innerHTML = buildDateNovoteCallout();
+  var copyWrap = document.getElementById('date-copy-novote-wrap');
+  if(copyWrap) copyWrap.innerHTML = buildCopyNovoteBtnHtml();
   var summaryEl = document.getElementById('date-summary-value');
   if(summaryEl) summaryEl.innerHTML = buildDateSummaryText();
 }
@@ -1019,7 +1046,7 @@ function patchAttendeeDateChips(attendeeId){
   if(!isSafeAttrValue(attendeeId)) return;
   var a = STATE.attendees.find(function(x){ return x.id === attendeeId; });
   if(!a) return;
-  var wrap = document.querySelector('.chip-group[data-row="' + attendeeId + '"]');
+  var wrap = document.querySelector('.chip-row[data-row="' + attendeeId + '"]');
   if(wrap) wrap.outerHTML = dateChips(a);
 }
 
@@ -1086,8 +1113,6 @@ function render(){
       '</form>'
     : '';
 
-  var dateNovoteCallout = buildDateNovoteCallout();
-
   var attendeeAddFormHtml = canEdit
     ? '<form class="add-form" id="add-form">' +
         '<input type="text" id="new-name" placeholder="이름 입력 후 추가" maxlength="20" autocomplete="off">' +
@@ -1118,21 +1143,22 @@ function render(){
       '</form>'
     : '';
 
-  // ---- 참석자 명단 (날짜·장소 선호를 한 사람당 한 줄로 합쳐서 보여줘요) ----
+  // ---- 참석자 명단 (이름 | 불참 | 날짜 | 장소를 정해진 너비의 한 줄 표로 보여줘요) ----
+  var rosterHeadHtml =
+    '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
+      '<span class="rt-name">이름</span>' +
+      (STATE.dateOptions.length
+        ? '<span class="chip-row"><span class="rt-decline">불참</span><span class="rt-dates">날짜</span></span>'
+        : '') +
+      (STATE.placeOptions.length ? '<span class="rt-places">장소</span>' : '') +
+    '</li>';
   var mergedRosterHtml = STATE.attendees.length
-    ? '<ul class="roster">' + STATE.attendees.map(function(a){
-        var dateBlock = STATE.dateOptions.length
-          ? '<div class="roster-chip-block"><span class="roster-chip-label">날짜</span>' + dateChips(a) + '</div>'
-          : '';
-        var placeBlock = STATE.placeOptions.length
-          ? '<div class="roster-chip-block"><span class="roster-chip-label">장소</span>' + placeChips(a) + '</div>'
-          : '';
-        return '<li class="roster-row roster-row-merged">' +
-          '<div class="roster-row-top"><span class="name">' + esc(a.name) + '</span>' +
-            (isAdmin ? '<button type="button" class="remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
-          '</div>' +
-          dateBlock +
-          placeBlock +
+    ? '<ul class="roster roster-table">' + rosterHeadHtml + STATE.attendees.map(function(a){
+        return '<li class="roster-row roster-row-table">' +
+          '<span class="rt-name">' + esc(a.name) + '</span>' +
+          (STATE.dateOptions.length ? dateChips(a) : '') +
+          (STATE.placeOptions.length ? placeChips(a) : '') +
+          (isAdmin ? '<button type="button" class="remove rt-remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
         '</li>';
       }).join('') + '</ul>'
     : '<p class="empty">아직 등록된 인원이 없어요. 아래에서 이름을 추가해 보세요.</p>';
@@ -1160,10 +1186,10 @@ function render(){
           '<h2>날짜 후보 <span class="quarter-tag">' + todayParts().y + '년 ' + quarterOf(todayParts().m) + '분기</span></h2>' +
           '<div class="section-actions">' +
             '<span class="stat stat-saving' + (SAVING ? '' : ' stat-saving-slot') + '">저장 중…</span>' +
+            '<span id="date-copy-novote-wrap">' + buildCopyNovoteBtnHtml() + '</span>' +
             (isAdmin ? '<button type="button" class="reset-btn" data-action="reset-date">초기화</button>' : '') +
           '</div>' +
         '</div>' +
-        '<div id="date-novote-wrap">' + dateNovoteCallout + '</div>' +
         '<div id="date-poll-list-wrap">' + dateOptionsHtml + '</div>' +
         dateCalendarHtml +
       '</section>' +
