@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=6';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=7';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -385,7 +385,9 @@ function patchAttendeeRowStatus(attendeeId){
 function placeChips(a){
   var canEdit = canEditNow();
   var picks = Array.isArray(a.placePicks) ? a.placePicks : [];
-  var noVote = !picks.length;
+  // 장소 후보가 아예 없을 땐(STATE.placeOptions가 비어있을 땐) "미투표"로
+  // 표시하지 않아요 - 고를 게 아직 없으니까요 (날짜 쪽 rowStatusClass와 같은 기준).
+  var noVote = STATE.placeOptions.length > 0 && !picks.length;
   return '<div class="rt-places' + (noVote?' rt-pending':'') + '" data-row="' + a.id + '">' +
     '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 장소 선호">' +
       STATE.placeOptions.map(function(o){
@@ -670,13 +672,17 @@ function render(){
   // 날짜 후보가 없어지면 집계 칩도 의미가 없어지니 선택을 풀어줘요.
   if(ROSTER_FILTER && !STATE.dateOptions.length) ROSTER_FILTER = null;
   var rosterTallyHtml = buildRosterTallyHtml();
+  // 날짜/장소 두 구역 중 하나라도 후보가 있으면 둘 다 같이 보여줘요 - 한쪽만
+  // 초기화되거나(예: 날짜 후보만 초기화) 아직 없을 때, 남은 구역이 빈 구역 자리로
+  // 왼쪽으로 당겨져 보이지 않도록(열이 흔들리지 않도록) 자리를 고정해두는 거예요.
+  // 둘 다 하나도 없을 때(완전히 새 모임)만 두 구역 전부 숨겨요.
+  var showVoteZones = !!(STATE.dateOptions.length || STATE.placeOptions.length);
   var rosterHeadHtml =
     '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
       '<span class="rt-name">이름</span>' +
-      (STATE.dateOptions.length
-        ? '<span class="chip-row"><span class="rt-decline">불참</span><span class="rt-dates">날짜</span></span>'
+      (showVoteZones
+        ? '<span class="chip-row"><span class="rt-decline">불참</span><span class="rt-dates">날짜</span></span><span class="rt-places">장소</span>'
         : '') +
-      (STATE.placeOptions.length ? '<span class="rt-places">장소</span>' : '') +
     '</li>';
   var mergedRosterHtml = STATE.attendees.length
     ? '<ul class="roster roster-table">' + rosterHeadHtml + STATE.attendees.map(function(a){
@@ -684,8 +690,8 @@ function render(){
         var filterCls = rosterFilterMatches(a) ? ' rt-row-filter-match' : '';
         return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + filterCls + '" data-attendee-row="' + a.id + '">' +
           '<span class="rt-name">' + esc(a.name) + '</span>' +
-          (STATE.dateOptions.length ? dateChips(a) : '') +
-          (STATE.placeOptions.length ? placeChips(a) : '') +
+          (showVoteZones ? dateChips(a) : '') +
+          (showVoteZones ? placeChips(a) : '') +
           (isAdmin ? '<button type="button" class="remove rt-remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
         '</li>';
       }).join('') + '</ul>'
