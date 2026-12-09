@@ -325,7 +325,7 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
    이나 .rt-row-declined와 함께 붙을 수 있어요) 이 규칙이 CSS 순서상 더 나중에
    있어서 항상 초록색이 이겨요. */
 .roster-row-table.rt-row-filter-match{background:var(--attend-bg);}
-.rt-remove{flex:0 0 26px;}
+.rt-remove{flex:0 0 26px;margin-left:auto;}
 .roster-row-head{
   background:transparent;border-color:transparent;padding:0 10px 0 14px;
 }
