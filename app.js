@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=2';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=3';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -845,16 +845,28 @@ function handleClick(e){
     if(!isAdminNow()) return;
     var iso = pickOptBtn.getAttribute('data-date');
     var existing = STATE.dateOptions.find(function(o){return o.date===iso;});
-    CAL_OPEN = false; // 날짜를 고르면 결과를 바로 볼 수 있게 오버레이는 닫아요.
+    // 달력은 더 이상 자동으로 닫지 않아요 - 여러 날짜를 이어서 고를 수 있도록
+    // 열어둔 채로 두고, 닫는 건 ×/배경 클릭/Esc로만 하게 해요.
     if(existing){
-      // 이미 등록된 날짜예요 - 새로 추가하는 대신 그 날짜의 출석 리스트를 열고 닫아요.
+      // 이미 등록된 날짜예요 - 새로 추가하는 대신 그 날짜의 출석 리스트를 열어요.
       DATE_EXPANDED = (DATE_EXPANDED === existing.id) ? null : existing.id;
       render();
       return;
     }
+    // 새 날짜 후보를 추가해요. 방금 고른 날짜가 달력에 바로 "선택됨"으로
+    // 보이도록 화면부터 먼저 반영한 뒤 서버에 저장하고, 실패하면 되돌려요.
+    var newOptId = uid();
+    STATE.dateOptions.push({id: newOptId, date: iso});
+    render();
     persist(function(data){
       if(!data.dateOptions.some(function(o){return o.date===iso;})){
-        data.dateOptions.push({id: uid(), date: iso});
+        data.dateOptions.push({id: newOptId, date: iso});
+      }
+    }, {
+      quiet: true,
+      onError: function(){
+        STATE.dateOptions = STATE.dateOptions.filter(function(o){ return o.id !== newOptId; });
+        render();
       }
     });
     return;

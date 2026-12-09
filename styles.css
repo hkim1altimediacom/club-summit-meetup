@@ -212,7 +212,7 @@ body{
   background:var(--surface);
   border-radius:20px;
   box-shadow:var(--shadow);
-  padding:18px;
+  padding:46px 18px 18px;
   width:100%;max-width:340px;
   max-height:88vh;overflow:auto;
 }
@@ -348,9 +348,10 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
   display:flex;gap:8px;margin:14px 0;padding-top:14px;
   border-top:1px dashed var(--border);
 }
+#add-place-form{margin-top:auto;margin-bottom:0;}
 .add-form input{
   flex:1;min-width:0;
-  font:inherit;font-size:15px;
+  font:inherit;font-size:14px;
   padding:10px 14px;
   border-radius:10px;
   border:1px solid var(--border);
@@ -403,7 +404,7 @@ button:disabled,input:disabled,select:disabled{opacity:.5;cursor:not-allowed;}
 .poll-row-head{display:flex;align-items:center;gap:8px 10px;flex-wrap:wrap;padding:10px 10px 10px 14px;}
 .poll-date-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 .poll-main{flex:1 1 150px;min-width:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;overflow:hidden;}
-button.poll-main{border:none;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;}
+button.poll-main{border:none;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer;padding:0;}
 .poll-chevron{margin-left:auto;flex:none;color:var(--ink-faint);transition:transform .15s ease;font-size:14px;}
 .poll-chevron-open{transform:rotate(90deg);}
 .poll-detail{padding:2px 14px 12px;border-top:1px dashed var(--border);margin-top:2px;padding-top:10px;}
@@ -428,8 +429,8 @@ button.poll-main{border:none;background:transparent;color:inherit;font:inherit;t
 .poll-empty{font-size:13px;color:var(--ink-faint);margin:0 0 12px;}
 .poll-add-btn{
   border:1px dashed var(--border);background:transparent;color:var(--ink-muted);
-  font-size:13px;font-weight:700;padding:11px;border-radius:12px;cursor:pointer;
-  width:100%;margin-bottom:14px;
+  font-size:14px;font-weight:700;padding:11px;border-radius:12px;cursor:pointer;
+  width:100%;margin-top:auto;
 }
 .poll-add-btn:hover{border-color:var(--accent);color:var(--accent-strong);}
 .pref-select{
