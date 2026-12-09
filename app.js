@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=3';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=4';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -313,23 +313,25 @@ function summaryRow(iconSvg, label, text, valueId){
   );
 }
 
+// "이름+불참" 블록의 불참 버튼만 그려요 (날짜 선택 블록과 완전히 분리돼 있어요).
+function declineChip(a){
+  var canEdit = canEditNow();
+  var declined = !!a.dateDeclined;
+  return '<div class="rt-decline" data-decline-row="' + a.id + '">' +
+    '<button type="button" class="chip-btn chip-decline' + (declined?' active':'') + '" data-action="toggle-date-decline" data-id="' + a.id + '" aria-pressed="' + (declined?'true':'false') + '" ' + (canEdit?'':'disabled') + '>불참</button>' +
+  '</div>';
+}
+// "날짜 선택" 블록의 날짜 칩 그룹만 그려요 (불참 버튼은 이름 블록에 따로 있어요).
 function dateChips(a){
   var canEdit = canEditNow();
   var picks = Array.isArray(a.datePicks) ? a.datePicks : [];
   var declined = !!a.dateDeclined;
-  var declineBtn = '<button type="button" class="chip-btn chip-decline' + (declined?' active':'') + '" data-action="toggle-date-decline" data-id="' + a.id + '" aria-pressed="' + (declined?'true':'false') + '" ' + (canEdit?'':'disabled') + '>불참</button>';
   var optsHtml = STATE.dateOptions.map(function(o){
     var picked = !declined && picks.indexOf(o.id) !== -1;
     return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-date-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(formatDateShort(o.date)) + '</button>';
   }).join('');
-  // 불참/날짜 칩은 한 사람당 한 번에 같이 바뀔 수 있어서(날짜를 고르면 불참이
-  // 풀리고, 불참을 누르면 날짜가 비워져요) 두 영역을 한 래퍼로 묶어서
-  // patchAttendeeDateChips()가 한 번에 같이 다시 그릴 수 있게 해요.
-  return '<div class="chip-row" data-row="' + a.id + '">' +
-    '<div class="rt-decline">' + declineBtn + '</div>' +
-    '<div class="rt-dates">' +
-      '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 날짜 선호">' + optsHtml + '</div>' +
-    '</div>' +
+  return '<div class="rt-dates" data-row="' + a.id + '">' +
+    '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 날짜 선호">' + optsHtml + '</div>' +
   '</div>';
 }
 // 날짜 투표 상태에 따라 명단 한 줄 전체에 입힐 색 클래스를 정해요.
@@ -342,16 +344,19 @@ function rowStatusClass(a){
   return '';
 }
 // 명단에서 한 사람의 날짜 상태가 바뀔 때(토글/초기화/후보 삭제) 그 줄 전체
-// 배경색도 같이 맞춰요.
+// 배경색도 같이 맞춰요. "이름+불참" 블록과 "날짜 선택" 블록 두 곳 모두에 그
+// 사람의 줄이 있으므로(data-attendee-row로 표시) 둘 다 찾아서 같이 맞춰요.
 function patchAttendeeRowStatus(attendeeId){
   if(!isSafeAttrValue(attendeeId)) return;
   var a = STATE.attendees.find(function(x){ return x.id === attendeeId; });
   if(!a) return;
-  var row = document.querySelector('.roster-row-table[data-attendee-row="' + attendeeId + '"]');
-  if(!row) return;
-  row.classList.remove('rt-row-pending', 'rt-row-declined');
+  var rows = document.querySelectorAll('.roster-row-table[data-attendee-row="' + attendeeId + '"]');
+  if(!rows.length) return;
   var cls = rowStatusClass(a);
-  if(cls) row.classList.add(cls);
+  rows.forEach(function(row){
+    row.classList.remove('rt-row-pending', 'rt-row-declined');
+    if(cls) row.classList.add(cls);
+  });
 }
 
 function placeChips(a){
@@ -474,8 +479,10 @@ function patchDateVoteUI(){
   var summaryEl = document.getElementById('date-summary-value');
   if(summaryEl) summaryEl.innerHTML = buildDateSummaryText();
   STATE.attendees.forEach(function(a){
-    var chipRow = document.querySelector('.chip-row[data-row="' + a.id + '"]');
-    if(chipRow) chipRow.outerHTML = dateChips(a);
+    var declineWrap = document.querySelector('.rt-decline[data-decline-row="' + a.id + '"]');
+    if(declineWrap) declineWrap.outerHTML = declineChip(a);
+    var dateWrap = document.querySelector('.rt-dates[data-row="' + a.id + '"]');
+    if(dateWrap) dateWrap.outerHTML = dateChips(a);
     patchAttendeeRowStatus(a.id);
   });
 }
@@ -520,12 +527,16 @@ function toggleDateDeclineOn(data, attendeeId){
 }
 // 특정 한 명의 날짜 선호 칩 영역만 다시 그려요 (그 사람의 날짜 선택/불참 상태만
 // 화면에 반영하면 되니, 명단 전체나 페이지 전체를 다시 그릴 필요가 없어요).
+// 불참 버튼("이름+불참" 블록)과 날짜 칩("날짜 선택" 블록)이 서로 다른 블록에
+// 떨어져 있으므로 둘 다 따로 찾아서 같이 다시 그려요.
 function patchAttendeeDateChips(attendeeId){
   if(!isSafeAttrValue(attendeeId)) return;
   var a = STATE.attendees.find(function(x){ return x.id === attendeeId; });
   if(!a) return;
-  var wrap = document.querySelector('.chip-row[data-row="' + attendeeId + '"]');
-  if(wrap) wrap.outerHTML = dateChips(a);
+  var declineWrap = document.querySelector('.rt-decline[data-decline-row="' + attendeeId + '"]');
+  if(declineWrap) declineWrap.outerHTML = declineChip(a);
+  var dateWrap = document.querySelector('.rt-dates[data-row="' + attendeeId + '"]');
+  if(dateWrap) dateWrap.outerHTML = dateChips(a);
   patchAttendeeRowStatus(attendeeId);
 }
 
@@ -634,26 +645,64 @@ function render(){
       '</form>'
     : '';
 
-  // ---- 참석자 명단 (이름 | 불참 | 날짜 | 장소를 정해진 너비의 한 줄 표로 보여줘요) ----
-  var rosterHeadHtml =
-    '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
-      '<span class="rt-name">이름</span>' +
-      (STATE.dateOptions.length
-        ? '<span class="chip-row"><span class="rt-decline">불참</span><span class="rt-dates">날짜</span></span>'
-        : '') +
-      (STATE.placeOptions.length ? '<span class="rt-places">장소</span>' : '') +
-    '</li>';
-  var mergedRosterHtml = STATE.attendees.length
-    ? '<ul class="roster roster-table">' + rosterHeadHtml + STATE.attendees.map(function(a){
-        var statusCls = rowStatusClass(a);
-        return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + '" data-attendee-row="' + a.id + '">' +
-          '<span class="rt-name">' + esc(a.name) + '</span>' +
-          (STATE.dateOptions.length ? dateChips(a) : '') +
-          (STATE.placeOptions.length ? placeChips(a) : '') +
-          (isAdmin ? '<button type="button" class="remove rt-remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
-        '</li>';
-      }).join('') + '</ul>'
+  // ---- 참석자 명단 ----
+  // 이름+불참 / 날짜 선택 / 장소 선택을 한 표에 몰아넣지 않고 완전히 분리된
+  // 3개 블록으로 나눠요. 각 블록은 "이름" 칸 + 자기 고유의 칸(불참 또는
+  // 날짜 칩 또는 장소 칩) 하나만 가진, 세로로 쌓인 한 줄짜리 표예요.
+  var rosterNameListHtml = STATE.attendees.length
+    ? '<div class="roster-block roster-block-name">' +
+        '<h3 class="roster-block-title">이름' + (STATE.dateOptions.length ? ' · 불참' : '') + '</h3>' +
+        '<ul class="roster roster-table">' +
+          '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
+            '<span class="rt-name">이름</span>' +
+            (STATE.dateOptions.length ? '<span class="rt-decline">불참</span>' : '') +
+          '</li>' +
+          STATE.attendees.map(function(a){
+            var statusCls = rowStatusClass(a);
+            return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + '" data-attendee-row="' + a.id + '">' +
+              '<span class="rt-name">' + esc(a.name) + '</span>' +
+              (STATE.dateOptions.length ? declineChip(a) : '') +
+              (isAdmin ? '<button type="button" class="remove rt-remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
+            '</li>';
+          }).join('') +
+        '</ul>' +
+      '</div>'
     : '<p class="empty">아직 등록된 인원이 없어요. 아래에서 이름을 추가해 보세요.</p>';
+
+  var rosterDateListHtml = (STATE.attendees.length && STATE.dateOptions.length)
+    ? '<div class="roster-block roster-block-date">' +
+        '<h3 class="roster-block-title">날짜 선택</h3>' +
+        '<ul class="roster roster-table">' +
+          '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
+            '<span class="rt-name">이름</span><span class="rt-dates">날짜</span>' +
+          '</li>' +
+          STATE.attendees.map(function(a){
+            var statusCls = rowStatusClass(a);
+            return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + '" data-attendee-row="' + a.id + '">' +
+              '<span class="rt-name">' + esc(a.name) + '</span>' +
+              dateChips(a) +
+            '</li>';
+          }).join('') +
+        '</ul>' +
+      '</div>'
+    : '';
+
+  var rosterPlaceListHtml = (STATE.attendees.length && STATE.placeOptions.length)
+    ? '<div class="roster-block roster-block-place">' +
+        '<h3 class="roster-block-title">장소 선택</h3>' +
+        '<ul class="roster roster-table">' +
+          '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
+            '<span class="rt-name">이름</span><span class="rt-places">장소</span>' +
+          '</li>' +
+          STATE.attendees.map(function(a){
+            return '<li class="roster-row roster-row-table">' +
+              '<span class="rt-name">' + esc(a.name) + '</span>' +
+              placeChips(a) +
+            '</li>';
+          }).join('') +
+        '</ul>' +
+      '</div>'
+    : '';
 
   document.getElementById('app').innerHTML =
     banner +
@@ -699,7 +748,9 @@ function render(){
         '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
         (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-roster">선택 초기화</button></div>' : '') +
       '</div>' +
-      mergedRosterHtml +
+      rosterNameListHtml +
+      rosterDateListHtml +
+      rosterPlaceListHtml +
       attendeeAddFormHtml +
     '</section>' +
     updatedHtml +
