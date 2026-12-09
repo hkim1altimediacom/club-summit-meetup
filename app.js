@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=5';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=6';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -232,6 +232,7 @@ var _t0 = todayParts();
 var CAL_VIEW = { y: _t0.y, m: _t0.m }; // 달력을 열 때 보여줄 월(년/월)을 미리 초기화해둡니다.
 var CAL_OPEN = false; // 날짜 후보를 추가하는 달력을 오버레이로 띄웠는지
 var DATE_EXPANDED = null; // 날짜 투표에서 펼쳐서 보고 있는 후보 id
+var ROSTER_FILTER = null; // 'attend' | 'decline' | 'noresponse' | null - 참석자 명단 집계 칩을 눌러 강조 표시 중인 상태
 var LOG_EXPANDED = false; // 한 줄 게시판을 전체 펼쳐서 보고 있는지 (기본은 최근 3개만)
 var LOADED = false;      // first Firestore snapshot has arrived
 var CONFIG_OK = !/PASTE_YOUR/.test(FIREBASE_CONFIG.apiKey);
@@ -341,17 +342,44 @@ function rowStatusClass(a){
   if(!Array.isArray(a.datePicks) || !a.datePicks.length) return 'rt-row-pending';
   return '';
 }
+// 한 사람이 참석/불참/미응답 셋 중 어디에 속하는지 정해요. rowStatusClass와
+// 같은 기준(불참 > 미응답)을 쓰되, "참석"까지 포함한 3분류라는 점이 달라요.
+function rosterStatusKey(a){
+  if(a.dateDeclined) return 'decline';
+  if(!Array.isArray(a.datePicks) || !a.datePicks.length) return 'noresponse';
+  return 'attend';
+}
+// 지금 선택된 집계 칩(참석/불참/미응답)에 이 사람이 해당하는지.
+function rosterFilterMatches(a){
+  if(!ROSTER_FILTER) return false;
+  return rosterStatusKey(a) === ROSTER_FILTER;
+}
+// 참석/불참/미응답 집계 칩 3개를 그려요. 날짜 후보가 하나도 없으면 집계 자체가
+// 의미 없으니(투표할 게 없으니) 숨겨요.
+function buildRosterTallyHtml(){
+  if(!STATE.dateOptions.length || !STATE.attendees.length) return '';
+  var counts = { attend: 0, decline: 0, noresponse: 0 };
+  STATE.attendees.forEach(function(a){ counts[rosterStatusKey(a)]++; });
+  function chip(key, label){
+    var active = ROSTER_FILTER === key;
+    return '<button type="button" class="tally-chip tally-' + key + (active ? ' tally-active' : '') + '" data-action="filter-roster" data-filter="' + key + '" aria-pressed="' + (active ? 'true' : 'false') + '">' + label + ' ' + counts[key] + '명</button>';
+  }
+  return '<div class="roster-tally" id="roster-tally-wrap">' +
+    chip('attend', '참석') + chip('decline', '불참') + chip('noresponse', '미응답') +
+  '</div>';
+}
 // 명단에서 한 사람의 날짜 상태가 바뀔 때(토글/초기화/후보 삭제) 그 줄 전체
-// 배경색도 같이 맞춰요.
+// 배경색도 같이 맞춰요. 지금 선택된 집계 칩과 일치하는지도 함께 다시 계산해요.
 function patchAttendeeRowStatus(attendeeId){
   if(!isSafeAttrValue(attendeeId)) return;
   var a = STATE.attendees.find(function(x){ return x.id === attendeeId; });
   if(!a) return;
   var row = document.querySelector('.roster-row-table[data-attendee-row="' + attendeeId + '"]');
   if(!row) return;
-  row.classList.remove('rt-row-pending', 'rt-row-declined');
+  row.classList.remove('rt-row-pending', 'rt-row-declined', 'rt-row-filter-match');
   var cls = rowStatusClass(a);
   if(cls) row.classList.add(cls);
+  if(rosterFilterMatches(a)) row.classList.add('rt-row-filter-match');
 }
 
 function placeChips(a){
@@ -473,6 +501,8 @@ function patchDateVoteUI(){
   if(copyWrap) copyWrap.innerHTML = buildCopyNovoteBtnHtml();
   var summaryEl = document.getElementById('date-summary-value');
   if(summaryEl) summaryEl.innerHTML = buildDateSummaryText();
+  var tallyWrap = document.getElementById('roster-tally-wrap');
+  if(tallyWrap) tallyWrap.outerHTML = buildRosterTallyHtml();
   STATE.attendees.forEach(function(a){
     var chipRow = document.querySelector('.chip-row[data-row="' + a.id + '"]');
     if(chipRow) chipRow.outerHTML = dateChips(a);
@@ -637,6 +667,9 @@ function render(){
   // ---- 참석자 명단 (이름 | 불참 | 날짜 | 장소를 한 줄 표로 보여주되, 불참/날짜/
   // 장소 칸마다 그 칸의 성격에 맞는 옅은 음영을 깔아서 영역을 시각적으로
   // 구분해요 - 완전히 분리된 블록으로 쪼개지 않고, 한 줄 표는 그대로 유지합니다). ----
+  // 날짜 후보가 없어지면 집계 칩도 의미가 없어지니 선택을 풀어줘요.
+  if(ROSTER_FILTER && !STATE.dateOptions.length) ROSTER_FILTER = null;
+  var rosterTallyHtml = buildRosterTallyHtml();
   var rosterHeadHtml =
     '<li class="roster-row roster-row-table roster-row-head" aria-hidden="true">' +
       '<span class="rt-name">이름</span>' +
@@ -648,7 +681,8 @@ function render(){
   var mergedRosterHtml = STATE.attendees.length
     ? '<ul class="roster roster-table">' + rosterHeadHtml + STATE.attendees.map(function(a){
         var statusCls = rowStatusClass(a);
-        return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + '" data-attendee-row="' + a.id + '">' +
+        var filterCls = rosterFilterMatches(a) ? ' rt-row-filter-match' : '';
+        return '<li class="roster-row roster-row-table' + (statusCls ? ' ' + statusCls : '') + filterCls + '" data-attendee-row="' + a.id + '">' +
           '<span class="rt-name">' + esc(a.name) + '</span>' +
           (STATE.dateOptions.length ? dateChips(a) : '') +
           (STATE.placeOptions.length ? placeChips(a) : '') +
@@ -701,6 +735,7 @@ function render(){
         '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
         (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-roster">선택 초기화</button></div>' : '') +
       '</div>' +
+      rosterTallyHtml +
       mergedRosterHtml +
       attendeeAddFormHtml +
     '</section>' +
@@ -880,6 +915,15 @@ function handleClick(e){
     // 이것도 투표 현황(날짜별 참여자 펼쳐보기) 영역 안의 조작이라 그 부분만
     // 다시 그려요 - 저장이 필요 없는 화면 전용 상태라 더 간단해요.
     patchDateVoteUI();
+    return;
+  }
+  var filterRosterBtn = e.target.closest('[data-action="filter-roster"]');
+  if(filterRosterBtn){
+    var fkey = filterRosterBtn.getAttribute('data-filter');
+    ROSTER_FILTER = (ROSTER_FILTER === fkey) ? null : fkey;
+    // 저장이 필요 없는 화면 전용 상태라, 명단 전체를 다시 그려서 칩 강조
+    // 표시와 집계 칩의 선택 상태를 한 번에 맞춰요.
+    render();
     return;
   }
   var toggleDatePick = e.target.closest('[data-action="toggle-date-pick"]');

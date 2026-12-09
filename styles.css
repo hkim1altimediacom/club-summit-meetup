@@ -293,6 +293,16 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
    그 칸의 성격에 맞는 옅은 색 음영을 깔아서, 한 줄 안에서도 영역이 나뉘어
    보이게 해요(불참=빨강 계열, 날짜=주황 계열, 장소=초록 계열 - 앱 전체에서
    쓰는 색 의미와 맞췄어요). */
+/* 참석/불참/미응답 집계 칩: 누르면 그 결과에 해당하는 사람들을 명단에서
+   초록색으로 강조해요 (이미 빨강=불참, 주황=미응답으로 쓰고 있어서, 눌렀을 때
+   강조색은 그 둘과 겹치지 않게 초록 계열 하나로 통일했어요). */
+.roster-tally{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
+.tally-chip{
+  border:1px solid var(--border);background:var(--surface);color:var(--ink-muted);
+  font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer;
+}
+.tally-chip:hover{border-color:var(--accent);color:var(--accent-strong);}
+.tally-chip.tally-active{background:var(--attend-bg);color:var(--attend);border-color:var(--attend);}
 .roster-row-table{flex-wrap:nowrap;}
 .rt-name{
   flex:0 0 92px;min-width:0;
@@ -311,15 +321,20 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
 .roster-row-table.rt-row-pending{background:var(--warn-bg);}
 .roster-row-table.rt-row-declined{background:var(--decline-bg);}
 .rt-pending{background:var(--pending-bg);}
+/* 집계 칩을 눌러 강조한 줄: 불참/미응답 배경색과 겹치더라도(둘 다 .rt-row-pending
+   이나 .rt-row-declined와 함께 붙을 수 있어요) 이 규칙이 CSS 순서상 더 나중에
+   있어서 항상 초록색이 이겨요. */
+.roster-row-table.rt-row-filter-match{background:var(--attend-bg);}
 .rt-remove{flex:0 0 26px;}
 .roster-row-head{
-  background:transparent;border-color:transparent;padding:0 10px;
+  background:transparent;border-color:transparent;padding:0 10px 0 14px;
 }
 .roster-row-head .rt-name,.roster-row-head .rt-decline,.roster-row-head .rt-dates,.roster-row-head .rt-places{
   font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--ink-faint);
   text-transform:uppercase;white-space:normal;overflow:visible;
-  background:transparent;padding:0;margin:0;
+  background:transparent;
 }
+.roster-row-head .rt-name{padding:0;}
 @media (max-width:760px){
   .roster-row-table{flex-wrap:wrap;row-gap:8px;}
   .rt-name{flex:1 1 auto;order:1;}
