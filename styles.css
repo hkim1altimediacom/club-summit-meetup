@@ -455,11 +455,12 @@ button.poll-main{border:none;background:transparent;color:inherit;font-family:in
 .voter-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;}
 .voter-name{color:var(--ink);font-weight:500;}
 .voter-empty{font-size:13px;color:var(--ink-faint);margin:0;}
-.poll-place-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.poll-place-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
 .poll-crown{
   font-size:10px;font-weight:800;flex:none;
   background:var(--accent);color:var(--accent-ink);
   border-radius:999px;padding:2px 7px;
+  margin-left:auto;
 }
 /* 날짜 후보 번호(1,2,3…)/장소 후보 알파벳(A,B,C…) 배지 - 참석자 명단
    칸에서 같은 번호/알파벳 칩으로 매칭해서 찾아볼 수 있어요. */

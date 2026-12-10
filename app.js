@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=11';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=12';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -530,7 +530,8 @@ function buildDateOptionsHtml(){
           '<li class="poll-row' + (isLead?' poll-lead':'') + '">' +
             '<div class="poll-row-head">' +
               '<button type="button" class="poll-main" data-action="toggle-date-list" data-id="' + o.id + '" aria-expanded="' + (isOpen?'true':'false') + '">' +
-                (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-num-badge" aria-hidden="true">' + dateOptionLabel(idx) + '</span><span class="poll-date-text">' + esc(formatDateDisplay(o.date)) + '</span>' +
+                '<span class="poll-num-badge" aria-hidden="true">' + dateOptionLabel(idx) + '</span><span class="poll-date-text">' + esc(formatDateDisplay(o.date)) + '</span>' +
+                (isLead?'<span class="poll-crown">1위</span>':'') +
                 '<span class="poll-chevron' + (isOpen?' poll-chevron-open':'') + '" aria-hidden="true">›</span>' +
               '</button>' +
               '<span class="poll-badge">' + count + '표</span>' +
@@ -553,7 +554,7 @@ function buildPlaceOptionsHtml(){
         return (
           '<li class="poll-row' + (isLead?' poll-lead':'') + '">' +
             '<div class="poll-row-head">' +
-              '<span class="poll-main">' + (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-letter-badge" aria-hidden="true">' + placeOptionLabel(idx) + '</span><span class="poll-place-text">' + esc(o.place) + '</span></span>' +
+              '<span class="poll-main"><span class="poll-letter-badge" aria-hidden="true">' + placeOptionLabel(idx) + '</span><span class="poll-place-text">' + esc(o.place) + '</span>' + (isLead?'<span class="poll-crown">1위</span>':'') + '</span>' +
               '<a class="edit-btn" href="' + naverMapUrl(o.place) + '" target="_blank" rel="noopener noreferrer" aria-label="네이버 지도에서 ' + esc(o.place) + ' 검색" title="네이버 지도에서 검색">' + iconSearch() + '</a>' +
               '<span class="poll-badge">' + count + '표</span>' +
               (isAdmin ? '<button type="button" class="remove" data-action="remove-place-option" data-id="' + o.id + '" aria-label="' + esc(o.place) + ' 후보 삭제">×</button>' : '') +
