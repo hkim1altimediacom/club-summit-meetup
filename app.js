@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=12';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=13';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -662,8 +662,9 @@ function render(){
 
   // ---- 한 줄 게시판 ----
   var LOG_COLLAPSE_LIMIT = 3;
+  var LOG_EXPANDED_LIMIT = 13; // 펼쳐도 최대 13줄까지만 보여주고, 그 안에서는 3줄 단위로 스크롤돼요.
   var logsSorted = Array.isArray(STATE.logs) ? STATE.logs.slice().reverse() : [];
-  var logsToShow = LOG_EXPANDED ? logsSorted : logsSorted.slice(0, LOG_COLLAPSE_LIMIT);
+  var logsToShow = LOG_EXPANDED ? logsSorted.slice(0, LOG_EXPANDED_LIMIT) : logsSorted.slice(0, LOG_COLLAPSE_LIMIT);
   var logsHtml = logsToShow.length
     ? '<ul class="log-list">' + logsToShow.map(function(l){
         return '<li class="log-row">' +
