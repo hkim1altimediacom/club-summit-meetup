@@ -6,7 +6,7 @@ import {
   getAuth, signInAnonymously, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 // index.html의 app.js?v= 과 같은 숫자로 맞춰주세요 (캐시 무효화용).
-import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=9';
+import { FIREBASE_CONFIG, EVENT_ID, PER_PERSON_COST, ADMIN_PIN, HOLIDAYS_KO } from './config.js?v=10';
 
 const DEFAULT_STATE = {
   title: "정상회담",
@@ -31,6 +31,7 @@ const DEFAULT_STATE = {
     {id:"m11", name:"이정희", datePicks:[], placePicks:[], dateDeclined:false},
     {id:"m12", name:"임수철", datePicks:[], placePicks:[], dateDeclined:false}
   ],
+  activityHistory: [],
   updatedAt: null
 };
 
@@ -100,7 +101,8 @@ function structureSignature(data){
   var placeOptSig = (data.placeOptions || []).map(function(o){ return o.id + ':' + o.place; }).join('|');
   var logsSig = (data.logs || []).map(function(l){ return l.id + ':' + l.name + ':' + l.text + ':' + l.ts; }).join('|');
   var attendeesSig = (data.attendees || []).map(function(a){ return a.id + ':' + a.name; }).join('|');
-  return [data.title, dateOptSig, placeOptSig, logsSig, attendeesSig].join('~~');
+  var historySig = (data.activityHistory || []).map(function(h){ return h.id + ':' + h.date + ':' + h.content; }).join('|');
+  return [data.title, dateOptSig, placeOptSig, logsSig, attendeesSig, historySig].join('~~');
 }
 function iconPin(){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
@@ -122,6 +124,22 @@ function iconSearch(){
 }
 function naverMapUrl(place){
   return 'https://map.naver.com/p/search/' + encodeURIComponent(place);
+}
+// 날짜 후보는 1,2,3,4… 번호로, 장소 후보는 A,B,C,D… 알파벳으로 짧게
+// 표시해요 (참석자 명단에서 매번 긴 날짜/장소 이름을 다 보여주면 칸이
+// 너무 넓어지니, 후보 목록 카드에서 전체 이름과 번호/알파벳을 같이 보여주고
+// 명단에서는 번호/알파벳만 써서 자리를 아낍니다). 둘 다 STATE.dateOptions/
+// placeOptions 배열 안에서의 순서(인덱스)로 정해지는 값이라 따로 저장하지
+// 않아요.
+function dateOptionLabel(idx){ return String(idx + 1); }
+function placeOptionLabel(idx){
+  var s = '';
+  var n = idx;
+  do {
+    s = String.fromCharCode(65 + (n % 26)) + s;
+    n = Math.floor(n / 26) - 1;
+  } while(n >= 0);
+  return s;
 }
 
 var WEEKDAYS_KO = ['일','월','화','수','목','금','토'];
@@ -189,6 +207,7 @@ function buildCalendarGrid(y, m, candidateISOs){
 function migrateState(data){
   if(!Array.isArray(data.attendees)) data.attendees = [];
   if(!Array.isArray(data.logs)) data.logs = [];
+  if(!Array.isArray(data.activityHistory)) data.activityHistory = [];
   if(!Array.isArray(data.dateOptions) || !data.dateOptions.length){
     data.dateOptions = data.date ? [{id:'d-legacy', date: data.date}] : [];
   }
@@ -234,6 +253,8 @@ var CAL_OPEN = false; // 날짜 후보를 추가하는 달력을 오버레이로
 var DATE_EXPANDED = null; // 날짜 투표에서 펼쳐서 보고 있는 후보 id
 var ROSTER_FILTER = null; // 'attend' | 'decline' | 'noresponse' | null - 참석자 명단 집계 칩을 눌러 강조 표시 중인 상태
 var LOG_EXPANDED = false; // 한 줄 게시판을 전체 펼쳐서 보고 있는지 (기본은 최근 3개만)
+var HISTORY_EDITING = null;      // 지금 수정 중인 활동 히스토리 항목 id (없으면 null)
+var HISTORY_OVERLAY_OPEN = false; // 활동 히스토리 "더보기"를 눌러 전체 목록을 오버레이로 보고 있는지
 var LOADED = false;      // first Firestore snapshot has arrived
 var CONFIG_OK = !/PASTE_YOUR/.test(FIREBASE_CONFIG.apiKey);
 var AUTH_READY = false;  // anonymous sign-in finished
@@ -319,9 +340,13 @@ function dateChips(a){
   var picks = Array.isArray(a.datePicks) ? a.datePicks : [];
   var declined = !!a.dateDeclined;
   var declineBtn = '<button type="button" class="chip-btn chip-decline' + (declined?' active':'') + '" data-action="toggle-date-decline" data-id="' + a.id + '" aria-pressed="' + (declined?'true':'false') + '" ' + (canEdit?'':'disabled') + '>불참</button>';
-  var optsHtml = STATE.dateOptions.map(function(o){
+  // 명단 칸에서는 날짜 전체 텍스트 대신 번호(1,2,3…)만 써서 자리를 아껴요 -
+  // 전체 날짜는 "날짜 후보" 카드에서 같은 번호로 확인할 수 있고, 여기서도
+  // title(마우스 올리면 보임)/aria-label로 full 날짜를 같이 달아둬요.
+  var optsHtml = STATE.dateOptions.map(function(o, idx){
     var picked = !declined && picks.indexOf(o.id) !== -1;
-    return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-date-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(formatDateShort(o.date)) + '</button>';
+    var label = dateOptionLabel(idx);
+    return '<button type="button" class="chip-btn chip-btn-compact' + (picked?' active':'') + '" data-action="toggle-date-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" title="' + esc(formatDateDisplay(o.date)) + '" aria-label="' + esc(a.name) + ' 날짜 후보 ' + label + ' (' + esc(formatDateDisplay(o.date)) + ')" ' + (canEdit?'':'disabled') + '>' + label + '</button>';
   }).join('');
   // 불참/날짜 칩은 한 사람당 한 번에 같이 바뀔 수 있어서(날짜를 고르면 불참이
   // 풀리고, 불참을 누르면 날짜가 비워져요) 두 영역을 한 래퍼로 묶어서
@@ -388,14 +413,60 @@ function placeChips(a){
   // 장소 후보가 아예 없을 땐(STATE.placeOptions가 비어있을 땐) "미투표"로
   // 표시하지 않아요 - 고를 게 아직 없으니까요 (날짜 쪽 rowStatusClass와 같은 기준).
   var noVote = STATE.placeOptions.length > 0 && !picks.length;
+  // 날짜와 마찬가지로, 명단 칸에서는 장소 이름 전체 대신 알파벳(A,B,C…)만
+  // 써서 자리를 아껴요 - 전체 장소명은 "장소 후보" 카드에서 같은 알파벳으로
+  // 확인할 수 있어요.
   return '<div class="rt-places' + (noVote?' rt-pending':'') + '" data-row="' + a.id + '">' +
     '<div class="chip-group" role="group" aria-label="' + esc(a.name) + ' 장소 선호">' +
-      STATE.placeOptions.map(function(o){
+      STATE.placeOptions.map(function(o, idx){
         var picked = picks.indexOf(o.id) !== -1;
-        return '<button type="button" class="chip-btn' + (picked?' active':'') + '" data-action="toggle-place-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" ' + (canEdit?'':'disabled') + '>' + esc(o.place) + '</button>';
+        var label = placeOptionLabel(idx);
+        return '<button type="button" class="chip-btn chip-btn-compact' + (picked?' active':'') + '" data-action="toggle-place-pick" data-id="' + a.id + '" data-opt="' + o.id + '" aria-pressed="' + (picked?'true':'false') + '" title="' + esc(o.place) + '" aria-label="' + esc(a.name) + ' 장소 후보 ' + label + ' (' + esc(o.place) + ')" ' + (canEdit?'':'disabled') + '>' + label + '</button>';
       }).join('') +
     '</div>' +
   '</div>';
+}
+
+// ---------------------------------------------------------------------
+// 활동 히스토리 (참석자 명단 옆 카드) 렌더링
+// ---------------------------------------------------------------------
+// 날짜는 최신순(내림차순)으로 정렬해서 보여줘요. 같은 날짜가 여러 개면
+// 나중에 추가된(ts가 더 늦은) 항목을 위로 올립니다.
+function sortedHistory(){
+  return (Array.isArray(STATE.activityHistory) ? STATE.activityHistory : []).slice().sort(function(a, b){
+    if(a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return (a.ts || '') < (b.ts || '') ? 1 : -1;
+  });
+}
+// interactive가 false면(더보기 오버레이가 열려 있어 카드 쪽 미리보기가
+// 뒤로 가려졌을 때) 수정/삭제 버튼과 수정 모드를 그리지 않아요 - 오버레이의
+// 전체 목록 쪽에만 똑같은 id를 가진 입력칸이 하나만 존재하게 해서, 저장할 때
+// 어느 입력값을 읽어야 할지 헷갈리지 않게 하기 위해서예요.
+function buildHistoryRowHtml(h, interactive, isAdmin){
+  var isEditing = interactive && HISTORY_EDITING === h.id;
+  if(isEditing){
+    return '<li class="history-row history-row-editing" data-history-row="' + h.id + '">' +
+      '<input type="date" class="history-edit-date" value="' + esc(h.date || '') + '">' +
+      '<input type="text" class="history-edit-content" value="' + esc(h.content || '') + '" maxlength="80">' +
+      '<button type="button" class="icon-btn icon-save" data-action="save-history" data-id="' + h.id + '" aria-label="저장">' + iconCheck() + '</button>' +
+      '<button type="button" class="icon-btn icon-cancel" data-action="cancel-history-edit" aria-label="취소">' + iconX() + '</button>' +
+    '</li>';
+  }
+  return '<li class="history-row" data-history-row="' + h.id + '">' +
+    '<div class="history-row-main">' +
+      '<span class="history-date">' + esc(formatDateDisplay(h.date)) + '</span>' +
+      '<span class="history-content">' + esc(h.content) + '</span>' +
+    '</div>' +
+    (interactive && isAdmin
+      ? '<button type="button" class="edit-btn" data-action="edit-history" data-id="' + h.id + '" aria-label="활동 이력 수정">' + iconPencil() + '</button>' +
+        '<button type="button" class="remove" data-action="remove-history" data-id="' + h.id + '" aria-label="활동 이력 삭제">×</button>'
+      : '') +
+  '</li>';
+}
+function buildHistoryListHtml(list, interactive, isAdmin){
+  return list.length
+    ? '<ul class="history-list">' + list.map(function(h){ return buildHistoryRowHtml(h, interactive, isAdmin); }).join('') + '</ul>'
+    : '<p class="empty">아직 등록된 활동 이력이 없어요.' + (isAdmin ? ' 아래에서 추가해 보세요.' : '') + '</p>';
 }
 
 // ---------------------------------------------------------------------
@@ -445,7 +516,7 @@ function buildDateOptionsHtml(){
     DATE_EXPANDED = null;
   }
   return STATE.dateOptions.length
-    ? '<ul class="poll-list">' + STATE.dateOptions.map(function(o){
+    ? '<ul class="poll-list">' + STATE.dateOptions.map(function(o, idx){
         var count = STATE.attendees.filter(function(a){return Array.isArray(a.datePicks) && a.datePicks.indexOf(o.id)!==-1;}).length;
         var isLead = dateLead.count > 0 && dateLead.leaders.some(function(l){return l.id===o.id;});
         var isOpen = DATE_EXPANDED === o.id;
@@ -459,7 +530,7 @@ function buildDateOptionsHtml(){
           '<li class="poll-row' + (isLead?' poll-lead':'') + '">' +
             '<div class="poll-row-head">' +
               '<button type="button" class="poll-main" data-action="toggle-date-list" data-id="' + o.id + '" aria-expanded="' + (isOpen?'true':'false') + '">' +
-                (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-date-text">' + esc(formatDateDisplay(o.date)) + '</span>' +
+                (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-num-badge" aria-hidden="true">' + dateOptionLabel(idx) + '</span><span class="poll-date-text">' + esc(formatDateDisplay(o.date)) + '</span>' +
                 '<span class="poll-chevron' + (isOpen?' poll-chevron-open':'') + '" aria-hidden="true">›</span>' +
               '</button>' +
               '<span class="poll-badge">' + count + '표</span>' +
@@ -476,13 +547,13 @@ function buildPlaceOptionsHtml(){
   var isAdmin = isAdminNow();
   var placeLead = computePlaceLead();
   return STATE.placeOptions.length
-    ? '<ul class="poll-list">' + STATE.placeOptions.map(function(o){
+    ? '<ul class="poll-list">' + STATE.placeOptions.map(function(o, idx){
         var count = STATE.attendees.filter(function(a){return Array.isArray(a.placePicks) && a.placePicks.indexOf(o.id)!==-1;}).length;
         var isLead = placeLead.count > 0 && placeLead.leaders.some(function(l){return l.id===o.id;});
         return (
           '<li class="poll-row' + (isLead?' poll-lead':'') + '">' +
             '<div class="poll-row-head">' +
-              '<span class="poll-main">' + (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-place-text">' + esc(o.place) + '</span></span>' +
+              '<span class="poll-main">' + (isLead?'<span class="poll-crown">1위</span>':'') + '<span class="poll-letter-badge" aria-hidden="true">' + placeOptionLabel(idx) + '</span><span class="poll-place-text">' + esc(o.place) + '</span></span>' +
               '<a class="edit-btn" href="' + naverMapUrl(o.place) + '" target="_blank" rel="noopener noreferrer" aria-label="네이버 지도에서 ' + esc(o.place) + ' 검색" title="네이버 지도에서 검색">' + iconSearch() + '</a>' +
               '<span class="poll-badge">' + count + '표</span>' +
               (isAdmin ? '<button type="button" class="remove" data-action="remove-place-option" data-id="' + o.id + '" aria-label="' + esc(o.place) + ' 후보 삭제">×</button>' : '') +
@@ -692,10 +763,46 @@ function render(){
           '<span class="rt-name">' + esc(a.name) + '</span>' +
           (showVoteZones ? dateChips(a) : '') +
           (showVoteZones ? placeChips(a) : '') +
-          (isAdmin ? '<button type="button" class="remove rt-remove" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
+          (isAdmin ? '<button type="button" class="remove rt-remove' + (showVoteZones ? '' : ' rt-remove-standalone') + '" data-action="remove" data-id="' + a.id + '" aria-label="' + esc(a.name) + ' 삭제">×</button>' : '') +
         '</li>';
       }).join('') + '</ul>'
     : '<p class="empty">아직 등록된 인원이 없어요. 아래에서 이름을 추가해 보세요.</p>';
+
+  // ---- 활동 히스토리 (참석자 명단 옆, 같은 크기의 카드) ----
+  var HISTORY_COLLAPSE_LIMIT = 4;
+  var historySorted = sortedHistory();
+  var historyHasMore = historySorted.length > HISTORY_COLLAPSE_LIMIT;
+  var historyPreviewList = historySorted.slice(0, HISTORY_COLLAPSE_LIMIT);
+  // 더보기 오버레이가 열려 있는 동안엔 카드 쪽 미리보기는 그냥 읽기 전용으로
+  // 보여주고(수정/삭제 버튼 없이), 추가 폼도 숨겨요 - 실제 추가/수정은
+  // 오버레이의 전체 목록에서만 하게 해서 똑같은 id를 가진 입력칸이 화면에
+  // 동시에 두 벌 생기지 않도록 합니다.
+  var historyListHtml = buildHistoryListHtml(historyPreviewList, !HISTORY_OVERLAY_OPEN, isAdmin);
+  var historyMoreBtnHtml = historyHasMore
+    ? '<button type="button" class="log-toggle history-more-btn" data-action="open-history-overlay">더보기 (전체 ' + historySorted.length + '개)</button>'
+    : '';
+  var todayP = todayParts();
+  var todayISO = toISO(todayP.y, todayP.m, todayP.d);
+  function historyAddFormHtml(formId){
+    return (isAdmin)
+      ? '<form class="add-form history-add-form" id="' + formId + '">' +
+          '<input type="date" id="new-history-date" value="' + esc(todayISO) + '" required>' +
+          '<input type="text" id="new-history-content" placeholder="활동 내용 입력" maxlength="80" autocomplete="off" required>' +
+          '<button type="submit">추가</button>' +
+        '</form>'
+      : '';
+  }
+  var historyAddFormInlineHtml = HISTORY_OVERLAY_OPEN ? '' : historyAddFormHtml('add-history-form');
+  var historyOverlayHtml = HISTORY_OVERLAY_OPEN
+    ? '<div class="modal-backdrop" id="history-overlay-backdrop">' +
+        '<div class="modal-box modal-box-wide" role="dialog" aria-label="활동 히스토리 전체 보기">' +
+          '<button type="button" class="modal-close" data-action="close-history-overlay" aria-label="닫기">' + iconX() + '</button>' +
+          '<h3 class="modal-title">활동 히스토리 <span class="quarter-tag">총 ' + historySorted.length + '건</span></h3>' +
+          buildHistoryListHtml(historySorted, true, isAdmin) +
+          historyAddFormHtml('add-history-form') +
+        '</div>' +
+      '</div>'
+    : '';
 
   document.getElementById('app').innerHTML =
     banner +
@@ -736,17 +843,29 @@ function render(){
         addPlaceHtml +
       '</section>' +
     '</div>' +
-    '<section class="card roster-card">' +
-      '<div class="section-head">' +
-        '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
-        (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-roster">선택 초기화</button></div>' : '') +
-      '</div>' +
-      rosterTallyHtml +
-      mergedRosterHtml +
-      attendeeAddFormHtml +
-    '</section>' +
+    '<div class="bottom-grid">' +
+      '<section class="card card-compact roster-card">' +
+        '<div class="section-head">' +
+          '<h2>참석자 명단 <span class="quarter-tag">총 ' + STATE.attendees.length + '명</span></h2>' +
+          (isAdmin ? '<div class="section-actions"><button type="button" class="reset-btn" data-action="reset-roster">선택 초기화</button></div>' : '') +
+        '</div>' +
+        '<p class="section-sub">날짜 후보는 번호(1,2,3…), 장소 후보는 알파벳(A,B,C…)으로 표시돼요 - 위 날짜·장소 후보 카드에서 번호/알파벳으로 확인하세요.</p>' +
+        rosterTallyHtml +
+        mergedRosterHtml +
+        attendeeAddFormHtml +
+      '</section>' +
+      '<section class="card card-compact history-card">' +
+        '<div class="section-head">' +
+          '<h2>활동 히스토리</h2>' +
+        '</div>' +
+        '<div id="history-list-wrap">' + historyListHtml + '</div>' +
+        historyMoreBtnHtml +
+        historyAddFormInlineHtml +
+      '</section>' +
+    '</div>' +
     updatedHtml +
-    dateCalendarOverlayHtml;
+    dateCalendarOverlayHtml +
+    historyOverlayHtml;
 
   if(EDITING === 'title'){
     var input = document.getElementById('edit-input');
@@ -1145,6 +1264,71 @@ function handleClick(e){
     }
     return;
   }
+  var openHistoryBtn = e.target.closest('[data-action="open-history-overlay"]');
+  if(openHistoryBtn){
+    HISTORY_OVERLAY_OPEN = true;
+    render();
+    return;
+  }
+  var closeHistoryBtn = e.target.closest('[data-action="close-history-overlay"]');
+  if(closeHistoryBtn){
+    HISTORY_OVERLAY_OPEN = false;
+    HISTORY_EDITING = null;
+    render();
+    return;
+  }
+  // 오버레이의 어두운 배경(모달 박스 바깥)을 직접 눌렀을 때만 닫아요 (날짜 달력
+  // 오버레이와 같은 방식이에요).
+  if(e.target && e.target.id === 'history-overlay-backdrop'){
+    HISTORY_OVERLAY_OPEN = false;
+    HISTORY_EDITING = null;
+    render();
+    return;
+  }
+  var editHistoryBtn = e.target.closest('[data-action="edit-history"]');
+  if(editHistoryBtn){
+    if(!isAdminNow()) return;
+    HISTORY_EDITING = editHistoryBtn.getAttribute('data-id');
+    render();
+    return;
+  }
+  var cancelHistoryBtn = e.target.closest('[data-action="cancel-history-edit"]');
+  if(cancelHistoryBtn){
+    HISTORY_EDITING = null;
+    render();
+    return;
+  }
+  var saveHistoryBtn = e.target.closest('[data-action="save-history"]');
+  if(saveHistoryBtn){
+    if(!isAdminNow()) return;
+    var saveHid = saveHistoryBtn.getAttribute('data-id');
+    var historyRow = saveHistoryBtn.closest('[data-history-row]');
+    var historyDateInput = historyRow ? historyRow.querySelector('.history-edit-date') : null;
+    var historyContentInput = historyRow ? historyRow.querySelector('.history-edit-content') : null;
+    var newHDate = historyDateInput ? historyDateInput.value : '';
+    var newHContent = historyContentInput ? historyContentInput.value.trim() : '';
+    if(!newHDate || !newHContent){
+      showToast('활동 날짜와 내용을 모두 입력해주세요.');
+      return;
+    }
+    HISTORY_EDITING = null;
+    persist(function(data){
+      if(!Array.isArray(data.activityHistory)) data.activityHistory = [];
+      var h = data.activityHistory.find(function(x){ return x.id === saveHid; });
+      if(h){ h.date = newHDate; h.content = newHContent; }
+    });
+    return;
+  }
+  var removeHistoryBtn = e.target.closest('[data-action="remove-history"]');
+  if(removeHistoryBtn){
+    if(!isAdminNow()) return;
+    var removeHid = removeHistoryBtn.getAttribute('data-id');
+    if(!window.confirm('이 활동 이력을 삭제할까요?')) return;
+    persist(function(data){
+      data.activityHistory = (data.activityHistory || []).filter(function(x){ return x.id !== removeHid; });
+    });
+    return;
+  }
 }
 
 function handleChange(e){
@@ -1217,6 +1401,23 @@ function handleSubmit(e){
     });
     var pagain = document.getElementById('new-place');
     if(pagain){ pagain.value = ''; pagain.focus(); }
+    return;
+  }
+  if(e.target && e.target.id === 'add-history-form'){
+    e.preventDefault();
+    if(!isAdminNow()) return;
+    var hDateInput = document.getElementById('new-history-date');
+    var hContentInput = document.getElementById('new-history-content');
+    var hDate = hDateInput ? hDateInput.value : '';
+    var hContent = hContentInput ? hContentInput.value.trim() : '';
+    if(!hDate || !hContent) return;
+    persist(function(data){
+      if(!Array.isArray(data.activityHistory)) data.activityHistory = [];
+      data.activityHistory.push({id: uid(), date: hDate, content: hContent, ts: new Date().toISOString()});
+    });
+    var hAgain = document.getElementById('new-history-content');
+    if(hAgain){ hAgain.value = ''; hAgain.focus(); }
+    return;
   }
 }
 
@@ -1231,6 +1432,7 @@ function init(){
   // 빠져나갈 수 있어서, #app에만 달린 keydown으로는 Esc를 못 받을 수 있어요.
   document.addEventListener('keydown', function(e){
     if(e.key === 'Escape' && CAL_OPEN){ e.preventDefault(); CAL_OPEN = false; render(); }
+    if(e.key === 'Escape' && HISTORY_OVERLAY_OPEN){ e.preventDefault(); HISTORY_OVERLAY_OPEN = false; HISTORY_EDITING = null; render(); }
   });
   render();
 

@@ -80,11 +80,17 @@ body{
 }
 .wrap{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:16px;}
 .top-grid{display:flex;flex-direction:column;gap:16px;}
+/* 참석자 명단 카드와 활동 히스토리 카드를 나란히 절반씩 보여줘요 (날짜/장소
+   후보 카드들이 top-grid에서 나란히 놓이는 것과 같은 방식이에요). 좁은
+   화면에서는 top-grid처럼 위아래로 쌓여요. */
+.bottom-grid{display:flex;flex-direction:column;gap:16px;}
 @media (min-width:900px){
   .wrap{max-width:1040px;}
   .top-grid{flex-direction:row;align-items:stretch;}
   .top-grid > .top-notice{flex:2 1 0;min-width:0;}
   .top-grid > .top-date,.top-grid > .top-place{flex:1 1 0;min-width:0;display:flex;flex-direction:column;}
+  .bottom-grid{flex-direction:row;align-items:stretch;}
+  .bottom-grid > .roster-card,.bottom-grid > .history-card{flex:1 1 0;min-width:0;display:flex;flex-direction:column;}
 }
 .readonly-banner{
   background:var(--surface-2);
@@ -304,17 +310,21 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
 .tally-chip:hover{border-color:var(--accent);color:var(--accent-strong);}
 .tally-chip.tally-active{background:var(--attend-bg);color:var(--attend);border-color:var(--attend);}
 .roster-row-table{flex-wrap:nowrap;}
+/* 참석자 명단 카드가 활동 히스토리 카드와 절반씩 나눠 쓰느라 좁아져서,
+   날짜/장소 칸은 이제 전체 텍스트 대신 번호(1,2,3…)/알파벳(A,B,C…) 칩만
+   보여줘요 - 그만큼 칸 너비도 예전의 절반 수준으로 줄였습니다. */
 .rt-name{
-  flex:0 0 92px;min-width:0;
+  flex:0 0 64px;min-width:0;
   font-size:15px;font-weight:500;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
-.chip-row{display:flex;align-items:center;gap:8px;flex:0 0 auto;}
-.rt-decline{flex:0 0 58px;background:rgba(92,107,95,0.09);border-radius:10px;padding:4px 6px;}
-.rt-decline .chip-btn{width:100%;}
-.rt-dates{flex:0 0 260px;min-width:0;background:rgba(201,120,41,0.08);border-radius:10px;padding:4px 6px;}
-.rt-places{flex:1 1 260px;min-width:160px;border-radius:10px;background:rgba(62,130,89,0.08);padding:4px 6px;}
-.rt-dates .chip-group,.rt-places .chip-group{justify-content:flex-start;max-width:none;}
+.chip-row{display:flex;align-items:center;gap:6px;flex:0 0 auto;}
+.rt-decline{flex:0 0 50px;min-width:0;background:rgba(92,107,95,0.09);border-radius:10px;padding:4px 6px;}
+.rt-decline .chip-btn{width:100%;padding-left:6px;padding-right:6px;}
+.rt-dates{flex:0 0 144px;min-width:0;background:rgba(201,120,41,0.08);border-radius:10px;padding:4px 6px;}
+.rt-places{flex:1 1 130px;min-width:130px;border-radius:10px;background:rgba(62,130,89,0.08);padding:4px 6px;}
+.rt-dates .chip-group,.rt-places .chip-group{justify-content:flex-start;max-width:none;gap:4px;}
+.chip-btn-compact{min-width:20px;padding:5px 4px;text-align:center;}
 /* 날짜 투표를 아직 안 했거나 불참을 누른 사람은 그 줄 전체 배경색을 다르게
    표시해요 (예전엔 "아직 투표를 안 한 사람: ○○" 문구로 따로 알려줬어요).
    장소는 아직 하나도 안 고른 칸만 살짝 다른 색으로 표시해요. */
@@ -325,7 +335,15 @@ button.cal-day.cal-selected{background:var(--accent);color:var(--accent-ink);fon
    이나 .rt-row-declined와 함께 붙을 수 있어요) 이 규칙이 CSS 순서상 더 나중에
    있어서 항상 초록색이 이겨요. */
 .roster-row-table.rt-row-filter-match{background:var(--attend-bg);}
-.rt-remove{flex:0 0 26px;margin-left:auto;}
+.rt-remove{flex:0 0 26px;}
+/* 보통은(날짜/장소 영역이 보일 때) rt-places가 flex-grow:1로 남는 공간을
+   전부 가져가면서 자연스럽게 ×버튼을 행 맨 끝으로 밀어줘요. 하지만 날짜·장소
+   후보가 둘 다 없어서 그 영역 자체가 안 보일 때는(rt-decline/rt-dates/rt-places가
+   아예 렌더링되지 않을 때) 뒤에서 공간을 차지해 줄 요소가 없으니, 이럴 때만
+   ×버튼에 직접 margin-left:auto를 줘서 맨 끝에 붙어있게 해요.
+   (rt-places가 있을 때 이 margin-left:auto를 같이 주면, flex-grow보다 먼저
+   여유 공간을 가져가 버려서 rt-places가 더 이상 넓어지지 못하는 문제가 있었어요.) */
+.rt-remove-standalone{margin-left:auto;}
 .roster-row-head{
   background:transparent;border-color:transparent;padding:0 10px 0 14px;
 }
@@ -437,6 +455,18 @@ button.poll-main{border:none;background:transparent;color:inherit;font-family:in
   background:var(--accent);color:var(--accent-ink);
   border-radius:999px;padding:2px 7px;
 }
+/* 날짜 후보 번호(1,2,3…)/장소 후보 알파벳(A,B,C…) 배지 - 참석자 명단
+   칸에서 같은 번호/알파벳 칩으로 매칭해서 찾아볼 수 있어요. */
+.poll-num-badge,.poll-letter-badge{
+  flex:none;
+  font-size:11px;font-weight:800;
+  min-width:20px;height:20px;padding:0 4px;border-radius:999px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--surface);color:var(--ink-muted);
+  border:1px solid var(--border);
+  font-variant-numeric:tabular-nums;
+}
+.poll-row.poll-lead .poll-num-badge,.poll-row.poll-lead .poll-letter-badge{border-color:var(--accent);color:var(--accent-strong);}
 .poll-badge{
   font-size:12px;font-weight:700;
   padding:4px 10px;border-radius:999px;
@@ -502,3 +532,38 @@ button.poll-main{border:none;background:transparent;color:inherit;font-family:in
 @media (prefers-reduced-motion:no-preference){
   .roster-row,.card,.poll-row{transition:background .15s ease;}
 }
+
+/* ---- 활동 히스토리 카드 (참석자 명단 옆, 같은 크기) ---- */
+.history-card{display:flex;flex-direction:column;}
+.history-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px;}
+.history-row{
+  display:flex;align-items:center;gap:8px;
+  padding:10px 10px 10px 14px;
+  border:1px solid var(--border);
+  border-radius:14px;
+  background:var(--surface-2);
+}
+.history-row-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;}
+.history-date{font-size:12px;font-weight:700;color:var(--ink-faint);font-variant-numeric:tabular-nums;}
+.history-content{font-size:14px;color:var(--ink);word-break:break-word;}
+.history-row-editing{align-items:center;flex-wrap:wrap;}
+.history-edit-date{
+  flex:0 0 140px;
+  font:inherit;font-size:13px;
+  padding:7px 8px;border-radius:8px;
+  border:1px solid var(--accent);
+  background:var(--surface);color:var(--ink);
+}
+.history-edit-content{
+  flex:1;min-width:120px;
+  font:inherit;font-size:13px;
+  padding:7px 10px;border-radius:8px;
+  border:1px solid var(--accent);
+  background:var(--surface);color:var(--ink);
+}
+.history-more-btn{margin-top:-2px;}
+.history-add-form input[type="date"]{flex:0 0 140px;}
+.history-add-form input[type="text"]{flex:1;min-width:0;}
+.modal-box-wide{max-width:480px;text-align:left;}
+.modal-title{font-size:16px;font-weight:700;margin:0 0 14px;}
+.modal-box-wide .history-list{max-height:55vh;overflow-y:auto;}
